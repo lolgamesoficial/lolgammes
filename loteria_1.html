@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Lotería $1 - LolGames</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --green: #22c55e; --gold: #fbbf24; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; text-align: center; padding: 20px; margin: 0; }
+        
+        /* OVERLAY DE ANUNCIO (EL MONITOR) */
+        .video-overlay { 
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.98); z-index: 9999; flex-direction: column; 
+        }
+        #ad-frame { width: 100%; flex-grow: 1; border: none; background: #000; }
+        
+        .monitor-video { 
+            width: 100%; height: 100%; display: flex; flex-direction: column; background: #000;
+        }
+
+        .contador-flotante { 
+            position: fixed; top: 20px; right: 20px; background: var(--green); color: #000; 
+            width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; 
+            justify-content: center; font-size: 1.5rem; font-weight: bold; border: 3px solid #fff;
+            box-shadow: 0 0 20px rgba(34, 197, 94, 0.5); z-index: 10001;
+        }
+
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; max-width: 350px; margin: 20px auto; }
+        .num-btn { background: #111; border: 2px solid var(--green); color: #fff; padding: 12px 2px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 1rem; transition: 0.3s; }
+        .num-btn.selected { background: var(--green); color: #000; border: none; transform: scale(0.9); }
+        .num-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        .btn-enviar { background: var(--green); color: #000; border: none; padding: 18px; border-radius: 12px; font-weight: bold; width: 100%; max-width: 320px; cursor: pointer; font-size: 1.1rem; text-transform: uppercase; margin-top: 20px; }
+        .btn-enviar:disabled { background: #1a1a1a; color: #444; border: 1px solid #333; }
+        
+        .pizarra-control { background: #111; border: 2px solid #333; border-radius: 15px; padding: 15px; max-width: 350px; margin: 20px auto; text-align: left; }
+        .pizarra-item { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #222; }
+        .label-p { font-size: 0.75rem; color: #888; display: block; margin-bottom: 4px; }
+        .valor-p { font-weight: bold; font-size: 1rem; }
+
+        .footer-ad { background: #111; padding: 10px; color: var(--green); font-size: 0.8rem; font-weight: bold; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="video-loader" class="video-overlay">
+        <div class="contador-flotante" id="timer-txt">15</div>
+        <div class="monitor-video">
+            <iframe id="ad-frame" src=""></iframe>
+            <div class="footer-ad" id="status-msg">📺 VALIDANDO NÚMERO... NO CIERRES</div>
+        </div>
+    </div>
+
+    <h2 style="color: var(--green); margin-bottom: 5px;">🎟️ LOTERÍA EXPRESS $1</h2>
+    <p id="reloj-txt" style="color: var(--gold); font-weight: bold; margin-top: 0; font-size: 0.9rem;">Cargando tiempo...</p>
+    
+    <div id="area-juego" style="display:none;">
+        <div class="grid" id="contenedor"></div>
+        <div style="background: #111; padding: 12px; border-radius: 10px; border: 1px solid #22c55e33; display: inline-block; width: 85%;">
+            NÚMEROS: <b id="progreso">0</b> / 8
+        </div>
+        <button class="btn-enviar" id="btn-reg" onclick="enviar()" disabled>REGISTRAR TICKET</button>
+    </div>
+
+    <div id="mensaje-espera" style="display:none; padding: 30px;">
+        <h3 style="color: var(--gold);">JUGADA ACTIVA</h3>
+        <p style="font-size: 0.85rem; color: #888;">Ya participaste en esta hora. El tablero se abrirá en el próximo bloque.</p>
+    </div>
+
+    <div class="pizarra-control">
+        <div class="pizarra-item">
+            <span class="label-p">TU ÚLTIMA JUGADA:</span>
+            <div id="tu-ticket-info" class="valor-p">Cargando datos...</div>
+        </div>
+        <div class="pizarra-item" style="border:none;">
+            <span class="label-p">RESULTADO DE LA HORA:</span>
+            <div id="ganador-info" class="valor-p" style="color:var(--gold)">ESPERANDO...</div>
+        </div>
+    </div>
+
+    <p><a href="index.html" style="color: #444; text-decoration: none; font-size: 0.8rem;">← Volver al inicio</a></p>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs", authDomain: "lolgames-3c65f.firebaseapp.com", projectId: "lolgames-3c65f", storageBucket: "lolgames-3c65f.firebasestorage.app", messagingSenderId: "637711972288", appId: "1:637711972288:web:faf583ef1bddafb3563a25" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const user = localStorage.getItem('usuario_logeado');
+        const URL_ADSTERRA = "https://www.effectivegatecpm.com/k5rfjzxdu4?key=8ee19d731c175d3cd6b8a79955046213";
+        
+        let sel = [];
+        let timerActivo = false;
+        let segundos = 15;
+        let cNum, cBtn;
+
+        function actualizarReloj() {
+            const ahora = new Date();
+            const vzla = new Date(ahora.getTime() + (ahora.getTimezoneOffset() * 60000) - (4 * 3600000));
+            document.getElementById('reloj-txt').innerText = `SORTEO EN: ${59 - vzla.getMinutes()}m ${59 - vzla.getSeconds()}s`;
+        }
+        setInterval(actualizarReloj, 1000);
+
+        // Generar Grid
+        const cont = document.getElementById('contenedor');
+        for(let i=1; i<=40; i++) {
+            let b = document.createElement('button');
+            b.innerText = i; b.className = 'num-btn';
+            b.id = "btn-" + i;
+            b.onclick = () => iniciarValidacion(i, b);
+            cont.appendChild(b);
+        }
+
+        function iniciarValidacion(num, btn) {
+            if(sel.length >= 8 || sel.includes(num)) return;
+            
+            cNum = num; 
+            cBtn = btn;
+            segundos = 15;
+            timerActivo = true;
+
+            document.getElementById('ad-frame').src = URL_ADSTERRA;
+            document.getElementById('video-loader').style.display = 'flex';
+            document.getElementById('timer-txt').innerText = segundos;
+        }
+
+        // Bucle de Validación (Fuerza Bruta)
+        setInterval(() => {
+            if(timerActivo) {
+                if (document.hidden) {
+                    document.getElementById('status-msg').innerText = "⚠️ PAUSADO: NO SALGAS DE LA WEB";
+                    document.getElementById('status-msg').style.color = "#ff4444";
+                } else {
+                    document.getElementById('status-msg').innerText = "📺 VALIDANDO NÚMERO... NO CIERRES";
+                    document.getElementById('status-msg').style.color = "var(--green)";
+                    
+                    segundos--;
+                    document.getElementById('timer-txt').innerText = segundos;
+                    
+                    if(segundos <= 0) {
+                        timerActivo = false;
+                        finalizarValidacion();
+                    }
+                }
+            }
+        }, 1000);
+
+        function finalizarValidacion() {
+            document.getElementById('video-loader').style.display = 'none';
+            document.getElementById('ad-frame').src = ""; // Limpiar iframe
+            
+            sel.push(cNum);
+            cBtn.classList.add('selected');
+            cBtn.disabled = true;
+            
+            document.getElementById('progreso').innerText = sel.length;
+            if(sel.length === 8) document.getElementById('btn-reg').disabled = false;
+        }
+
+        async function enviar() {
+            const btn = document.getElementById('btn-reg');
+            btn.disabled = true;
+            btn.innerText = "REGISTRANDO...";
+            const vzla = new Date(new Date().getTime() + (new Date().getTimezoneOffset() * 60000) - (4 * 3600000));
+            try {
+                await db.collection("sorteos_1_dolar").add({ 
+                    usuario: user, numeros: sel, 
+                    bloque_hora: vzla.getHours(), 
+                    fecha: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                location.reload();
+            } catch(e) { alert("Error: " + e); btn.disabled = false; }
+        }
+
+        async function cargarPizarra() {
+            if(!user) {
+                document.getElementById('area-juego').style.display = 'block';
+                document.getElementById('tu-ticket-info').innerText = "Inicia sesión para jugar.";
+                return;
+            }
+            const vzla = new Date(new Date().getTime() + (new Date().getTimezoneOffset() * 60000) - (4 * 3600000));
+            const horaActual = vzla.getHours();
+            try {
+                const snap = await db.collection("sorteos_1_dolar").where("usuario", "==", user).get();
+                if(!snap.empty) {
+                    const docs = snap.docs.map(doc => doc.data());
+                    docs.sort((a, b) => b.fecha - a.fecha);
+                    const d = docs[0];
+                    document.getElementById('tu-ticket-info').innerText = "🔢 " + d.numeros.join(" - ");
+                    if(d.bloque_hora === horaActual) {
+                        document.getElementById('area-juego').style.display = 'none';
+                        document.getElementById('mensaje-espera').style.display = 'block';
+                    } else {
+                        document.getElementById('area-juego').style.display = 'block';
+                    }
+                } else {
+                    document.getElementById('area-juego').style.display = 'block';
+                    document.getElementById('tu-ticket-info').innerText = "No has jugado hoy.";
+                }
+            } catch(e) { document.getElementById('area-juego').style.display = 'block'; }
+        }
+        window.onload = cargarPizarra;
+    </script>
+</body>
+</html>

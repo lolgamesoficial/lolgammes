@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LOGIN - LolGames</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; text-align: center; padding: 20px; }
+        .caja { border: 2px solid #fbbf24; padding: 25px; display: inline-block; border-radius: 15px; background: #111; width: 90%; max-width: 400px; box-shadow: 0 0 15px rgba(251, 191, 36, 0.3); margin-top: 50px; }
+        h2 { color: #fbbf24; margin-bottom: 20px; letter-spacing: 2px; }
+        input { display: block; margin: 10px auto; padding: 12px; width: 90%; border-radius: 8px; border: 1px solid #333; background: #222; color: #fff; outline: none; font-size: 1rem; }
+        input:focus { border-color: #fbbf24; box-shadow: 0 0 5px rgba(251, 191, 36, 0.5); }
+        button { background: #fbbf24; color: #000; border: none; padding: 12px; font-weight: bold; cursor: pointer; border-radius: 8px; width: 96%; margin-top: 10px; transition: 0.3s; font-size: 1rem; text-transform: uppercase; }
+        button:hover { background: #d97706; transform: scale(1.02); }
+        button:disabled { background: #444; color: #888; cursor: not-allowed; }
+        .link-registro { margin-top: 20px; display: block; color: #fbbf24; text-decoration: none; font-size: 0.9em; opacity: 0.8; }
+        .link-registro:hover { opacity: 1; text-decoration: underline; }
+        #mensaje { margin-top: 15px; font-weight: bold; font-size: 0.9em; min-height: 1.2em; }
+    </style>
+</head>
+<body>
+
+    <div class="caja">
+        <h2>INICIAR SESIÓN</h2>
+        
+        <input type="text" id="usuario" placeholder="Nombre de Usuario" spellcheck="false">
+        <input type="password" id="clave" placeholder="Contraseña">
+        
+        <button id="btn-login" onclick="login()">ENTRAR AL JUEGO</button>
+        
+        <a href="registro.html" class="link-registro">¿No tienes cuenta? Regístrate aquí</a>
+        <p id="mensaje"></p>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs",
+            authDomain: "lolgames-3c65f.firebaseapp.com",
+            projectId: "lolgames-3c65f",
+            storageBucket: "lolgames-3c65f.firebasestorage.app",
+            messagingSenderId: "637711972288",
+            appId: "1:637711972288:web:faf583ef1bddafb3563a25"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // Permitir entrar con la tecla "Enter"
+        document.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') login();
+        });
+
+        async function login() {
+            const user = document.getElementById('usuario').value.trim().toLowerCase();
+            const pass = document.getElementById('clave').value;
+            const msj = document.getElementById('mensaje');
+            const btn = document.getElementById('btn-login');
+
+            if(!user || !pass) {
+                msj.style.color = "#ff4444";
+                msj.innerText = "Socio, ingresa tus credenciales.";
+                return;
+            }
+
+            // Bloquear botón mientras valida
+            btn.disabled = true;
+            msj.style.color = "#fbbf24";
+            msj.innerText = "Validando acceso...";
+
+            try {
+                const docRef = db.collection("usuarios").doc(user);
+                const docSnap = await docRef.get();
+
+                if (docSnap.exists) {
+                    const datos = docSnap.data();
+                    
+                    if (datos.clave === pass) {
+                        msj.style.color = "#4ade80";
+                        msj.innerText = "¡Bienvenido, socio! Entrando...";
+                        
+                        localStorage.setItem('usuario_logeado', user);
+                        
+                        setTimeout(() => { window.location.href = "index.html"; }, 1000);
+                    } else {
+                        msj.style.color = "#ff4444";
+                        msj.innerText = "Contraseña incorrecta.";
+                        btn.disabled = false;
+                    }
+                } else {
+                    msj.style.color = "#ff4444";
+                    msj.innerText = "El usuario no existe.";
+                    btn.disabled = false;
+                }
+
+            } catch (error) {
+                msj.style.color = "#ff4444";
+                msj.innerText = "Error de conexión.";
+                btn.disabled = false;
+                console.error(error);
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>SALA DE FACTURACIÓN - LolGames</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --gold: #fbbf24; --green: #22c55e; --dark: #0a0a0a; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; text-align: center; padding: 20px; margin: 0; }
+        
+        .contenedor { border: 2px solid var(--gold); border-radius: 20px; padding: 30px; display: inline-block; background: var(--dark); max-width: 400px; width: 90%; box-shadow: 0 0 30px rgba(251, 191, 36, 0.1); }
+        
+        /* MODAL DE PUBLICIDAD (PANTALLA COMPLETA) */
+        .video-overlay { 
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.98); z-index: 9999; flex-direction: column; 
+        }
+        #ad-frame { width: 100%; flex-grow: 1; border: none; background: #000; }
+        
+        .contador-flotante { 
+            position: fixed; top: 20px; right: 20px; background: var(--gold); color: #000; 
+            width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; 
+            justify-content: center; font-size: 1.5rem; font-weight: bold; border: 3px solid #fff;
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.5); z-index: 10001;
+        }
+
+        .btn-ganar { background: var(--gold); color: black; border: none; padding: 18px; font-weight: bold; cursor: pointer; border-radius: 10px; font-size: 1.1rem; width: 100%; text-transform: uppercase; transition: 0.3s; box-shadow: 0 4px 15px rgba(251, 191, 36, 0.2); }
+        .btn-ganar:disabled { background: #333; color: #666; cursor: not-allowed; box-shadow: none; }
+        
+        #status { margin: 20px 0; color: var(--gold); font-weight: bold; font-size: 0.9rem; }
+        .recompensa-info { background: rgba(34, 197, 94, 0.1); border: 1px solid var(--green); padding: 15px; border-radius: 12px; margin-bottom: 20px; }
+        .contador-box { font-size: 0.8rem; color: #888; margin-top: 15px; border-top: 1px solid #222; padding-top: 10px; }
+        
+        .footer-ad { background: #111; padding: 10px; color: var(--gold); font-size: 0.8rem; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="video-loader" class="video-overlay">
+        <div class="contador-flotante" id="timer-txt">15</div>
+        <iframe id="ad-frame" src=""></iframe>
+        <div class="footer-ad" id="ad-msg">📀 PROCESANDO RECOMPENSA... NO SALGAS</div>
+    </div>
+
+    <div class="contenedor">
+        <h1 style="font-size: 1.5rem; margin-top: 0;">🏦 SALA DE FACTURACIÓN</h1>
+        
+        <div class="recompensa-info">
+            <span style="font-size: 0.8rem; color: #aaa;">RECOMPENSA POR SESIÓN:</span><br>
+            <b style="color: var(--green); font-size: 1.7rem;">$0.000032 USD</b>
+        </div>
+
+        <p id="instruccion" style="font-size: 0.9rem; color: #ccc;">Haz clic en el botón para ver un anuncio publicitario y acreditar tu ganancia.</p>
+        
+        <div id="status">VERIFICANDO DISPONIBILIDAD...</div>
+
+        <button id="btn-reclamar" class="btn-ganar" onclick="iniciarProcesoAds()" disabled>CARGANDO...</button>
+        
+        <div class="contador-box">
+            Sesiones en este bloque: <span id="vistos-count" style="color:#fff">0</span> / 10
+        </div>
+
+        <br>
+        <a href="index.html" style="color: #555; text-decoration: none; font-size: 0.8rem;">← Volver al Portal</a>
+    </div>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs", authDomain: "lolgames-3c65f.firebaseapp.com", projectId: "lolgames-3c65f", storageBucket: "lolgames-3c65f.firebasestorage.app", messagingSenderId: "637711972288", appId: "1:637711972288:web:faf583ef1bddafb3563a25" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const usuarioLogeado = localStorage.getItem('usuario_logeado');
+
+        const RECOMPENSA_USD = 0.000032; 
+        const LIMITE_VIDEOS = 10;
+        const TIEMPO_ESPERA_MS = 1 * 60 * 60 * 1000; 
+        const URL_ADS = "https://www.effectivegatecpm.com/k5rfjzxdu4?key=8ee19d731c175d3cd6b8a79955046213"; 
+
+        let segundos = 15;
+        let timerActivo = false;
+
+        async function verificarLimites() {
+            if (!usuarioLogeado) return;
+            try {
+                const doc = await db.collection("usuarios").doc(usuarioLogeado).get();
+                if (!doc.exists) return;
+                
+                const data = doc.data();
+                const ahora = Date.now();
+                const ultimaVez = data.ultimo_reset_facturacion || 0;
+                let vistos = data.videos_vistos_bloque || 0;
+
+                if (ahora - ultimaVez > TIEMPO_ESPERA_MS) {
+                    vistos = 0;
+                    await db.collection("usuarios").doc(usuarioLogeado).update({ 
+                        videos_vistos_bloque: 0,
+                        ultimo_reset_facturacion: ahora
+                    });
+                }
+
+                document.getElementById('vistos-count').innerText = vistos;
+
+                if (vistos >= LIMITE_VIDEOS) {
+                    document.getElementById('status').innerText = "⏳ LÍMITE ALCANZADO";
+                    document.getElementById('btn-reclamar').innerText = "VUELVE EN 1 HORA";
+                    document.getElementById('btn-reclamar').disabled = true;
+                } else {
+                    document.getElementById('status').innerText = "✅ SEÑAL LISTA";
+                    document.getElementById('btn-reclamar').innerText = "VER PUBLICIDAD Y GANAR";
+                    document.getElementById('btn-reclamar').disabled = false;
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        function iniciarProcesoAds() {
+            segundos = 15;
+            timerActivo = true;
+            document.getElementById('ad-frame').src = URL_ADS;
+            document.getElementById('video-loader').style.display = 'flex';
+            document.getElementById('timer-txt').innerText = segundos;
+        }
+
+        // Bucle de tiempo para el anuncio
+        setInterval(() => {
+            if(timerActivo) {
+                if (document.hidden) {
+                    document.getElementById('ad-msg').innerText = "⚠️ PAUSADO: NO SALGAS DE LA WEB";
+                    document.getElementById('ad-msg').style.color = "#ff4444";
+                } else {
+                    document.getElementById('ad-msg').innerText = "📀 PROCESANDO RECOMPENSA... NO SALGAS";
+                    document.getElementById('ad-msg').style.color = "var(--gold)";
+                    segundos--;
+                    document.getElementById('timer-txt').innerText = segundos;
+                    
+                    if(segundos <= 0) {
+                        timerActivo = false;
+                        document.getElementById('video-loader').style.display = 'none';
+                        document.getElementById('ad-frame').src = "";
+                        reclamarPremio();
+                    }
+                }
+            }
+        }, 1000);
+
+        async function reclamarPremio() {
+            document.getElementById('status').innerText = "💰 ACREDITANDO PAGO...";
+            document.getElementById('btn-reclamar').disabled = true;
+
+            const userRef = db.collection("usuarios").doc(usuarioLogeado);
+            try {
+                await db.runTransaction(async (transaction) => {
+                    const userDoc = await transaction.get(userRef);
+                    if (!userDoc.exists) return;
+
+                    let oroActual = userDoc.data().oro || 0;
+                    let vistosNuevos = (userDoc.data().videos_vistos_bloque || 0) + 1;
+
+                    transaction.update(userRef, { 
+                        oro: oroActual + RECOMPENSA_USD,
+                        videos_vistos_bloque: vistosNuevos,
+                        ultimo_video_time: Date.now()
+                    });
+                });
+
+                document.getElementById('status').innerText = "🎉 ¡PAGO ACREDITADO EXITOSAMENTE!";
+                setTimeout(verificarLimites, 2000);
+                
+            } catch (e) {
+                alert("Error de red. No te preocupes, intenta de nuevo.");
+                verificarLimites();
+            }
+        }
+
+        window.onload = verificarLimites;
+    </script>
+</body>
+</html>

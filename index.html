@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>LolGames - Consola de Premios</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --gold: #fbbf24; --dark: #0a0a0a; --gray: #1a1a1a; --green: #22c55e; --red: #ef4444; --purple: #a855f7; --blue: #3b82f6; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; margin: 0; overflow-x: hidden; }
+        
+        header { 
+            display: flex; justify-content: space-between; padding: 15px 30px; 
+            background: var(--dark); border-bottom: 3px solid var(--gold); align-items: center; 
+        }
+        .stats-top { display: flex; gap: 20px; }
+        .stat-box { 
+            background: var(--gray); padding: 8px 15px; border-radius: 10px; 
+            border: 1px solid var(--gold); font-weight: bold; min-width: 140px;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .hub-container { display: flex; justify-content: space-between; padding: 20px; gap: 20px; min-height: 80vh; }
+        .col-ganancias, .col-social { width: 320px; display: flex; flex-direction: column; gap: 12px; }
+        .col-centro { flex: 1; background: rgba(255,255,255,0.05); border-radius: 20px; border: 1px dashed #444; padding: 20px; position: relative; text-align: center; }
+
+        .panel-btn { 
+            background: var(--gray); border: 2px solid #333; color: white; padding: 12px 15px; 
+            border-radius: 12px; cursor: pointer; text-align: left; transition: 0.3s; width: 100%;
+            position: relative;
+        }
+        .panel-btn:hover { border-color: var(--gold); transform: translateX(5px); background: #222; }
+        .panel-btn b { color: var(--gold); display: block; margin-bottom: 3px; font-size: 0.95rem; }
+        .panel-btn small { color: #888; font-size: 0.75rem; }
+
+        .badge-casino { position: absolute; top: 8px; right: 8px; font-size: 0.6rem; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+
+        .info-card { background: var(--gray); padding: 15px; border-radius: 12px; border-left: 5px solid var(--gold); text-align: left; }
+        .info-card h4 { margin: 0 0 10px 0; color: var(--gold); text-transform: uppercase; font-size: 0.9rem; border-bottom: 1px solid #333; padding-bottom: 5px; }
+        .info-data { font-size: 0.85rem; color: #ccc; margin: 5px 0; }
+        
+        #usuario-circulo {
+            width: 45px; height: 45px; background: var(--gold); border-radius: 50%; 
+            display: flex; align-items: center; justify-content: center; color: #000; font-weight: bold; cursor: pointer; border: 2px solid #fff;
+        }
+        #panel-usuario {
+            display: none; position: fixed; top: 80px; right: 30px; width: 280px; 
+            background: #111; border: 2px solid var(--gold); border-radius: 15px; padding: 20px; z-index: 2000; box-shadow: 0 0 20px #000;
+        }
+        .btn-entrar-sorteo { background: var(--gold); color: #000; border: none; padding: 12px 25px; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 15px; font-size: 1rem; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div style="font-size: 1.5rem; font-weight: bold; color: var(--gold);">LolGames</div>
+        <div class="stats-top">
+            <div class="stat-box">🎟️ <span id="val-tickets">0</span></div>
+            <div class="stat-box">💰 $<span id="val-saldo">0.000000</span></div>
+        </div>
+        <div id="usuario-circulo" onclick="toggleMenu()">?</div>
+
+        <div id="panel-usuario">
+            <h3 style="color: var(--gold); margin: 0 0 15px 0; text-align: center;">AJUSTES</h3>
+            <button style="width:100%; padding:10px; margin-bottom:10px;" onclick="window.location.href='retiro.html'">💰 RETIRAR USD</button>
+            <button style="width:100%; padding:10px; background:var(--red); color:white;" onclick="cerrarSesion()">🚪 CERRAR SESIÓN</button>
+        </div>
+    </header>
+
+    <div class="hub-container">
+        <div class="col-ganancias">
+            <button class="panel-btn" style="border-color: var(--purple);" onclick="window.location.href='casino.html'">
+                <span id="badge-casino" class="badge-casino" style="background: var(--red);">CERRADO</span>
+                <b>🎰 Casino Flash</b> <small>Gasta tickets y gana Oro</small>
+            </button>
+
+            <button class="panel-btn" style="border-color: var(--blue);" onclick="window.location.href='mineria.html'">
+                <b>⛏️ Minería Activa</b> <small>Genera tickets automáticamente</small>
+            </button>
+
+            <button class="panel-btn" onclick="window.location.href='raspaygana.html'">
+                <b>🎫 Raspa y Gana</b> <small>Prueba tu suerte ahora</small>
+            </button>
+
+            <button class="panel-btn" style="border-color: var(--green);" onclick="window.location.href='snake.html'">
+                <b>🐍 Snake Gold Premium</b> <small>Tickets por jugar</small>
+            </button>
+
+            <button class="panel-btn" onclick="window.location.href='anuncios.html'">
+                <b>📺 Sala de Facturación</b> <small>Gana $ viendo anuncios</small>
+            </button>
+        </div>
+
+        <div class="col-centro" id="contenedor-principal">
+            <div id="contenido-dinamico">
+                <h2 style="margin-top: 80px; color: var(--gold);">SISTEMA DE PAGOS ACTIVO</h2>
+                <p style="color: #aaa;">Selecciona una actividad para empezar a ganar.</p>
+                <div id="proxima-apertura" style="margin-top: 20px; font-weight: bold; color: var(--purple);"></div>
+                <p style="font-size: 0.7rem; color: #444; margin-top: 50px;">GENERANDO IMPRESIONES AUTOMÁTICAS CADA 60S</p>
+            </div>
+        </div>
+
+        <div class="col-social">
+            <div class="info-card" style="border-left-color: var(--green);">
+                <h4>👤 TU PERFIL</h4>
+                <p class="info-data">ID: <b id="inf-user">-</b></p>
+                <p class="info-data">Nombre: <b id="inf-full-name">-</b></p>
+                <p class="info-data">Email: <b id="inf-mail">-</b></p>
+            </div>
+
+            <button class="panel-btn" style="border-color: var(--red); margin-top: 10px;" onclick="abrirModulo('sorteo10')">
+                <b>🔥 Gran Sorteo ($5.00)</b> <small>Domingos 12PM</small>
+            </button>
+            <button class="panel-btn" style="border-color: var(--gold);" onclick="abrirModulo('loteria2')">
+                <b>⚡ Lotería Flash ($2.00)</b> <small>Cada 3 horas</small>
+            </button>
+            <button class="panel-btn" style="border-color: var(--green);" onclick="abrirModulo('loteria1')">
+                <b>🎟️ Lotería Express ($1.00)</b> <small>Cada 1 hora</small>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs", authDomain: "lolgames-3c65f.firebaseapp.com", projectId: "lolgames-3c65f", storageBucket: "lolgames-3c65f.firebasestorage.app", messagingSenderId: "637711972288", appId: "1:637711972288:web:faf583ef1bddafb3563a25" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const usuarioLogeado = localStorage.getItem('usuario_logeado');
+        const URL_DIRECT_AD = "https://www.effectivegatecpm.com/k5rfjzxdu4?key=8ee19d731c175d3cd6b8a79955046213";
+
+        setInterval(() => { window.open(URL_DIRECT_AD, '_blank'); }, 60000);
+
+        if (!usuarioLogeado) window.location.href = "login.html";
+
+        function actualizarCasino() {
+            const ahora = new Date();
+            const vzla = new Date(ahora.getTime() + (ahora.getTimezoneOffset() * 60000) - (4 * 3600000));
+            const hora = vzla.getHours();
+            const min = vzla.getMinutes();
+            const badge = document.getElementById('badge-casino');
+            
+            if (hora % 3 === 0 && min < 30) {
+                badge.innerText = "¡ABIERTO!";
+                badge.style.background = "#22c55e";
+            } else {
+                badge.innerText = "CERRADO";
+                badge.style.background = "#ef4444";
+            }
+        }
+        setInterval(actualizarCasino, 1000);
+
+        async function cargarDatos() {
+            db.collection("usuarios").doc(usuarioLogeado).onSnapshot((doc) => {
+                if (doc.exists) {
+                    const d = doc.data();
+                    document.getElementById('val-tickets').innerText = (d.tickets || 0).toLocaleString();
+                    document.getElementById('val-saldo').innerText = (d.oro || 0).toFixed(6);
+                    document.getElementById('usuario-circulo').innerText = (d.usuario || "U").charAt(0).toUpperCase();
+                    document.getElementById('inf-user').innerText = d.usuario || "-";
+                    document.getElementById('inf-full-name').innerText = (d.nombres || "") + " " + (d.apellidos || "");
+                    document.getElementById('inf-mail').innerText = d.correo || d.email || "-";
+                }
+            });
+        }
+
+        function abrirModulo(tipo) {
+            const zona = document.getElementById('contenido-dinamico');
+            if(tipo === 'loteria1') {
+                zona.innerHTML = `<h2>🎟️ LOTERÍA $1.00</h2><p>Participa cada hora.</p>
+                <button class="btn-entrar-sorteo" onclick="window.location.href='loteria_1.html'">COMPRAR TICKET</button>`;
+            }
+            if(tipo === 'loteria2') {
+                zona.innerHTML = `<h2>⚡ LOTERÍA $2.00</h2><p>Participa cada 3 horas.</p>
+                <button class="btn-entrar-sorteo" onclick="window.location.href='loteria_2.html'">COMPRAR TICKET</button>`;
+            }
+            if(tipo === 'sorteo10') {
+                zona.innerHTML = `<h2>🔥 GRAN SORTEO $5.00</h2><p>Domingos 12PM.</p>
+                <button class="btn-entrar-sorteo" onclick="window.location.href='gran_sorteo.html'">PARTICIPAR</button>`;
+            }
+        }
+
+        function toggleMenu() {
+            const p = document.getElementById('panel-usuario');
+            p.style.display = (p.style.display === 'none' || p.style.display === '') ? 'block' : 'none';
+        }
+
+        function cerrarSesion() { localStorage.clear(); window.location.href = "login.html"; }
+        window.onload = () => { cargarDatos(); actualizarCasino(); };
+    </script>
+</body>
+</html>
