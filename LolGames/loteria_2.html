@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lotería $2 - LolGames</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --gold: #fbbf24; --dark: #111; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; text-align: center; padding: 20px; margin: 0; }
+        
+        /* OVERLAY DE VIDEO NINJA */
+        .video-overlay { 
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.98); z-index: 9999; flex-direction: column; 
+        }
+        #ad-frame { width: 100%; flex-grow: 1; border: none; background: #000; }
+        
+        .contador-flotante { 
+            position: fixed; top: 20px; right: 20px; background: var(--gold); color: #000; 
+            width: 65px; height: 65px; border-radius: 50%; display: flex; align-items: center; 
+            justify-content: center; font-size: 1.6rem; font-weight: bold; border: 4px solid #fff;
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.5); z-index: 10001;
+        }
+
+        .caja { background: var(--dark); border: 2px solid var(--gold); padding: 20px; border-radius: 15px; display: inline-block; width: 100%; max-width: 350px; position: relative; box-shadow: 0 0 30px rgba(251, 191, 36, 0.1); }
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 20px 0; }
+        .num-btn { background: #222; border: 1px solid #444; color: #fff; padding: 12px 2px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 0.9rem; transition: 0.3s; }
+        .num-btn.selected { background: var(--gold); color: #000; border: none; transform: scale(0.9); }
+        .num-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+
+        .btn-enviar { background: var(--gold); color: #000; border: none; padding: 15px; border-radius: 10px; font-weight: bold; width: 100%; cursor: pointer; font-size: 1.1rem; text-transform: uppercase; box-shadow: 0 4px 15px rgba(251, 191, 36, 0.3); }
+        .btn-enviar:disabled { background: #333; color: #666; box-shadow: none; }
+        
+        .pizarra-control { background: #050505; border: 1px solid #333; border-radius: 12px; padding: 15px; margin-top: 20px; text-align: left; }
+        .pizarra-item { margin-bottom: 10px; border-bottom: 1px solid #111; padding-bottom: 5px; }
+        .label-p { font-size: 0.75rem; color: #888; display: block; }
+        .valor-p { font-weight: bold; color: #fff; font-size: 0.95rem; }
+        .footer-msg { background: #111; padding: 12px; color: var(--gold); font-weight: bold; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+    <div id="video-loader" class="video-overlay">
+        <div class="contador-flotante" id="timer-txt">15</div>
+        <iframe id="ad-frame" src=""></iframe>
+        <div class="footer-msg" id="status-msg">📀 PROCESANDO BLOQUE DE DATOS... NO CIERRES</div>
+    </div>
+
+    <div class="caja">
+        <h2 style="color: var(--gold); margin: 0;">⚡ FLASH $2.00</h2>
+        <p id="reloj-fijo" style="font-size: 0.85rem; color: #fff; background: #222; border-radius: 5px; padding: 8px; margin-top: 10px; border: 1px solid #333;">Calculando tiempo...</p>
+        
+        <div id="area-juego" style="display:none;">
+            <div class="grid" id="grid-nums"></div>
+            <div style="background: #000; padding: 10px; border-radius: 8px; margin-bottom: 15px; border: 1px dashed var(--gold);">
+                <p style="margin: 0; font-size: 0.9rem;">Seleccionados: <b id="contador" style="color: var(--gold);">0</b> / 8</p>
+            </div>
+            <button class="btn-enviar" id="btn-final" onclick="registrar()" disabled>REGISTRAR TICKET</button>
+        </div>
+
+        <div id="bloqueo-msg" style="display:none; padding: 25px 10px;">
+            <div style="font-size: 2.5rem; margin-bottom: 10px;">⏳</div>
+            <h3 style="color: var(--gold); margin: 0;">TICKET REGISTRADO</h3>
+            <p style="font-size: 0.8rem; color: #888;">Ya estás participando en este bloque de 2 horas.</p>
+        </div>
+
+        <div class="pizarra-control">
+            <div class="pizarra-item">
+                <span class="label-p">TU ÚLTIMA JUGADA:</span>
+                <div id="tu-jugada" class="valor-p">Cargando...</div>
+            </div>
+            <div class="pizarra-item" style="border:none;">
+                <span class="label-p">RESULTADO DEL BLOQUE:</span>
+                <div id="ganador-previo" class="valor-p" style="color:var(--gold)">ESPERANDO...</div>
+            </div>
+        </div>
+
+        <br>
+        <button onclick="window.location.href='index.html'" style="background:none; border:none; color:#555; cursor:pointer; font-size: 0.8rem; text-decoration: underline;">← Volver al Portal</button>
+    </div>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs", authDomain: "lolgames-3c65f.firebaseapp.com", projectId: "lolgames-3c65f", storageBucket: "lolgames-3c65f.firebasestorage.app", messagingSenderId: "637711972288", appId: "1:637711972288:web:faf583ef1bddafb3563a25" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const usuarioLogeado = localStorage.getItem('usuario_logeado');
+        const URL_ADS = "https://www.effectivegatecpm.com/k5rfjzxdu4?key=8ee19d731c175d3cd6b8a79955046213";
+        
+        let seleccionados = [];
+        let timerActivo = false;
+        let segundos = 15;
+        let cNum, cBtn;
+
+        function actualizarReloj() {
+            const ahora = new Date();
+            const vzla = new Date(ahora.getTime() + (ahora.getTimezoneOffset() * 60000) - (4 * 3600000));
+            let hora = vzla.getHours();
+            let proxima = hora % 2 === 0 ? hora + 2 : hora + 1;
+            const destino = new Date(vzla);
+            destino.setHours(proxima, 0, 0, 0);
+            const dif = destino - vzla;
+            const h = Math.floor(dif / 3600000);
+            const m = Math.floor((dif % 3600000) / 60000);
+            const s = Math.floor((dif % 60000) / 1000);
+            document.getElementById('reloj-fijo').innerText = `PRÓXIMO RESULTADO EN: ${h}h ${m}m ${s}s`;
+        }
+        setInterval(actualizarReloj, 1000);
+
+        const contenedor = document.getElementById('grid-nums');
+        for(let i=1; i<=40; i++) {
+            let b = document.createElement('button');
+            b.innerText = i; b.className = 'num-btn';
+            b.onclick = () => {
+                if(seleccionados.length >= 8 || seleccionados.includes(i)) return;
+                
+                cNum = i; cBtn = b;
+                segundos = 15;
+                timerActivo = true;
+                
+                document.getElementById('ad-frame').src = URL_ADS;
+                document.getElementById('video-loader').style.display = 'flex';
+                document.getElementById('timer-txt').innerText = segundos;
+            };
+            contenedor.appendChild(b);
+        }
+
+        setInterval(() => {
+            if(timerActivo) {
+                if (document.hidden) {
+                    document.getElementById('status-msg').innerText = "⚠️ PAUSADO: MIRA EL VIDEO";
+                    document.getElementById('status-msg').style.color = "#ff4444";
+                } else {
+                    document.getElementById('status-msg').innerText = "📀 PROCESANDO BLOQUE DE DATOS... NO CIERRES";
+                    document.getElementById('status-msg').style.color = "var(--gold)";
+                    segundos--;
+                    document.getElementById('timer-txt').innerText = segundos;
+                    
+                    if(segundos <= 0) {
+                        timerActivo = false;
+                        document.getElementById('video-loader').style.display = 'none';
+                        document.getElementById('ad-frame').src = "";
+                        
+                        seleccionados.push(cNum);
+                        cBtn.classList.add('selected');
+                        cBtn.disabled = true;
+                        document.getElementById('contador').innerText = seleccionados.length;
+                        if(seleccionados.length === 8) document.getElementById('btn-final').disabled = false;
+                    }
+                }
+            }
+        }, 1000);
+
+        async function registrar() {
+            const btn = document.getElementById('btn-final');
+            btn.disabled = true;
+            btn.innerText = "REGISTRANDO...";
+            const vzla = new Date(new Date().getTime() + (new Date().getTimezoneOffset() * 60000) - (4 * 3600000));
+            const bloque = Math.floor(vzla.getHours() / 2);
+            try {
+                await db.collection("sorteos_2_dolares").add({ 
+                    usuario: usuarioLogeado, numeros: seleccionados, 
+                    bloque_id: bloque, fecha: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                location.reload();
+            } catch (e) { alert(e); btn.disabled = false; }
+        }
+
+        async function cargarSistema() {
+            if(!usuarioLogeado) {
+                document.getElementById('area-juego').style.display = 'block';
+                document.getElementById('tu-jugada').innerText = "Inicia sesión para jugar.";
+                return;
+            }
+            const vzla = new Date(new Date().getTime() + (new Date().getTimezoneOffset() * 60000) - (4 * 3600000));
+            const bloqueActual = Math.floor(vzla.getHours() / 2);
+            try {
+                const snap = await db.collection("sorteos_2_dolares").where("usuario", "==", usuarioLogeado).get();
+                if(!snap.empty) {
+                    const docs = snap.docs.map(d => d.data());
+                    docs.sort((a, b) => b.fecha - a.fecha);
+                    const d = docs[0];
+                    document.getElementById('tu-jugada').innerText = "🔢 " + d.numeros.join(" - ");
+                    if(d.bloque_id === bloqueActual) {
+                        document.getElementById('area-juego').style.display = 'none';
+                        document.getElementById('bloqueo-msg').style.display = 'block';
+                    } else { document.getElementById('area-juego').style.display = 'block'; }
+                } else { document.getElementById('area-juego').style.display = 'block'; }
+            } catch (e) { document.getElementById('area-juego').style.display = 'block'; }
+        }
+        window.onload = cargarSistema;
+    </script>
+</body>
+</html>

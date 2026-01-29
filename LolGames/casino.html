@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Casino Flash - LolGames</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --gold: #fbbf24; --purple: #a855f7; --dark: #0f0f0f; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; text-align: center; padding: 10px; margin: 0; }
+        
+        /* OVERLAY ANUNCIOS */
+        .video-overlay { 
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.98); z-index: 9999; flex-direction: column; 
+        }
+        #ad-frame { width: 100%; flex-grow: 1; border: none; }
+
+        .caja-casino { 
+            background: var(--dark); border: 3px solid var(--purple); padding: 20px; 
+            border-radius: 20px; display: inline-block; width: 95%; max-width: 400px;
+            box-shadow: 0 0 30px rgba(168, 85, 247, 0.3); position: relative;
+        }
+
+        /* MAQUINA SLOTS */
+        .slots-container { 
+            display: flex; justify-content: center; gap: 10px; margin: 20px 0; 
+            background: #000; padding: 15px; border-radius: 10px; border: 2px inset #333;
+        }
+        .slot { 
+            width: 80px; height: 80px; background: #1a1a1a; border: 2px solid #444;
+            border-radius: 10px; display: flex; align-items: center; justify-content: center;
+            font-size: 2.5rem; transition: 0.1s;
+        }
+
+        .btn-spin { 
+            background: linear-gradient(180deg, #a855f7, #7e22ce); color: #fff; 
+            border: none; padding: 15px; width: 100%; border-radius: 12px;
+            font-weight: bold; font-size: 1.2rem; cursor: pointer; text-transform: uppercase;
+            box-shadow: 0 5px 0 #581c87; margin-bottom: 10px;
+        }
+        .btn-spin:active { transform: translateY(3px); box-shadow: 0 2px 0 #581c87; }
+        .btn-spin:disabled { background: #333; box-shadow: 0 5px 0 #111; color: #666; cursor: not-allowed; }
+
+        .info-panel { font-size: 0.85rem; background: #1a1a1a; padding: 10px; border-radius: 10px; margin: 10px 0; border: 1px solid #333; }
+        .timer-casino { color: var(--gold); font-weight: bold; font-size: 1.1rem; }
+        
+        #mensaje { height: 20px; color: var(--gold); font-weight: bold; margin-bottom: 10px; }
+        
+        .blur { filter: blur(5px); pointer-events: none; opacity: 0.5; }
+    </style>
+</head>
+<body>
+
+    <div id="video-loader" class="video-overlay">
+        <div style="padding: 15px; background: var(--purple); font-weight: bold;">⚡ RECARGANDO ENERGÍA CASINO (<span id="count-down">15</span>s)</div>
+        <iframe id="ad-frame" src=""></iframe>
+    </div>
+
+    <div class="caja-casino">
+        <h2 style="margin: 0; color: var(--purple);">🎰 CASINO TICKETS</h2>
+        <div class="timer-casino" id="reloj-fase">Cargando fase...</div>
+        
+        <div id="area-juego">
+            <div class="info-panel">
+                🎟️ Costo: <b>50 Tickets</b> | 💰 Gana Oro Real<br>
+                <small>Anuncio cada 3 giros para mantener la mesa.</small>
+            </div>
+
+            <div id="mensaje"></div>
+
+            <div class="slots-container">
+                <div class="slot" id="s1">💎</div>
+                <div class="slot" id="s2">💎</div>
+                <div class="slot" id="s3">💎</div>
+            </div>
+
+            <button class="btn-spin" id="btn-spin" onclick="girar()">¡GIRAR!</button>
+            
+            <div style="font-size: 0.8rem; color: #888;">
+                Giros para el próximo anuncio: <b id="giros-cont" style="color:var(--purple)">3</b>
+            </div>
+        </div>
+
+        <div id="bloqueo-msg" style="display:none; padding: 40px 10px;">
+            <div style="font-size: 3rem;">🌙</div>
+            <h3>CASINO CERRADO</h3>
+            <p id="proxima-apertura" style="color: var(--gold);"></p>
+        </div>
+
+        <br>
+        <button onclick="window.location.href='index.html'" style="background:none; border:none; color:#555; cursor:pointer; font-size: 0.8rem; text-decoration: underline;">← Salir del Casino</button>
+    </div>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs", authDomain: "lolgames-3c65f.firebaseapp.com", projectId: "lolgames-3c65f", storageBucket: "lolgames-3c65f.firebasestorage.app", messagingSenderId: "637711972288", appId: "1:637711972288:web:faf583ef1bddafb3563a25" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const usuarioLogeado = localStorage.getItem('usuario_logeado');
+        const URL_ADS = "https://www.effectivegatecpm.com/k5rfjzxdu4?key=8ee19d731c175d3cd6b8a79955046213";
+
+        const simbolos = ["💎", "🔥", "🍀", "🍎", "🔔", "⭐", "7️⃣"];
+        let girosRestantes = 3;
+        let estaAbierto = false;
+
+        function checkFase() {
+            const ahora = new Date();
+            const vzla = new Date(ahora.getTime() + (ahora.getTimezoneOffset() * 60000) - (4 * 3600000));
+            const hora = vzla.getHours();
+            const min = vzla.getMinutes();
+
+            // Lógica: Abierto cada 3 horas (0, 3, 6, 9, 12, 15, 18, 21) durante 30 min
+            if (hora % 3 === 0 && min < 30) {
+                estaAbierto = true;
+                document.getElementById('area-juego').classList.remove('blur');
+                document.getElementById('bloqueo-msg').style.display = 'none';
+                document.getElementById('reloj-fase').innerText = `TIEMPO RESTANTE: ${30 - min}m`;
+            } else {
+                estaAbierto = false;
+                document.getElementById('area-juego').classList.add('blur');
+                document.getElementById('bloqueo-msg').style.display = 'block';
+                let prox = (Math.ceil((hora + 1) / 3) * 3) % 24;
+                document.getElementById('proxima-apertura').innerText = `Abre a las ${prox}:00 (Vzla)`;
+                document.getElementById('reloj-fase').innerText = "CERRADO";
+            }
+        }
+        setInterval(checkFase, 1000);
+
+        async function girar() {
+            if(!estaAbierto) return;
+            const btn = document.getElementById('btn-spin');
+            btn.disabled = true;
+
+            // 1. Cobrar 50 tickets
+            const userRef = db.collection("usuarios").doc(usuarioLogeado);
+            const userDoc = await userRef.get();
+            const tickets = userDoc.data()?.tickets || 0;
+
+            if(tickets < 50) {
+                alert("No tienes suficientes tickets.");
+                btn.disabled = false;
+                return;
+            }
+
+            await userRef.update({ tickets: tickets - 50 });
+
+            // 2. Animación de giro
+            let t = setInterval(() => {
+                document.getElementById('s1').innerText = simbolos[Math.floor(Math.random()*simbolos.length)];
+                document.getElementById('s2').innerText = simbolos[Math.floor(Math.random()*simbolos.length)];
+                document.getElementById('s3').innerText = simbolos[Math.floor(Math.random()*simbolos.length)];
+            }, 100);
+
+            setTimeout(async () => {
+                clearInterval(t);
+                const r1 = simbolos[Math.floor(Math.random()*simbolos.length)];
+                const r2 = simbolos[Math.floor(Math.random()*simbolos.length)];
+                const r3 = simbolos[Math.floor(Math.random()*simbolos.length)];
+                
+                document.getElementById('s1').innerText = r1;
+                document.getElementById('s2').innerText = r2;
+                document.getElementById('s3').innerText = r3;
+
+                // 3. Premios
+                let premio = 0;
+                if(r1 === r2 && r2 === r3) {
+                    premio = r1 === "7️⃣" ? 0.005 : 0.0005;
+                    document.getElementById('mensaje').innerText = "¡JACKPOT! +$" + premio;
+                } else if(r1 === r2 || r2 === r3 || r1 === r3) {
+                    premio = 0.00005;
+                    document.getElementById('mensaje').innerText = "¡PAR! +$" + premio;
+                } else {
+                    document.getElementById('mensaje').innerText = "";
+                }
+
+                if(premio > 0) {
+                    const oroActual = userDoc.data()?.oro || 0;
+                    await userRef.update({ oro: oroActual + premio });
+                }
+
+                // 4. Lógica de anuncios
+                girosRestantes--;
+                document.getElementById('giros-cont').innerText = girosRestantes;
+
+                if(girosRestantes <= 0) {
+                    lanzarAnuncio();
+                } else {
+                    btn.disabled = false;
+                }
+            }, 1500);
+        }
+
+        function lanzarAnuncio() {
+            const loader = document.getElementById('video-loader');
+            const frame = document.getElementById('ad-frame');
+            const countTxt = document.getElementById('count-down');
+            
+            frame.src = URL_ADS;
+            loader.style.display = 'flex';
+            let s = 15;
+
+            let timer = setInterval(() => {
+                if(!document.hidden) {
+                    s--;
+                    countTxt.innerText = s;
+                    if(s <= 0) {
+                        clearInterval(timer);
+                        loader.style.display = 'none';
+                        frame.src = "";
+                        girosRestantes = 3;
+                        document.getElementById('giros-cont').innerText = girosRestantes;
+                        document.getElementById('btn-spin').disabled = false;
+                    }
+                }
+            }, 1000);
+        }
+
+        window.onload = checkFase;
+    </script>
+</body>
+</html>

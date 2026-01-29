@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>REGISTRO - LolGames</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; text-align: center; padding: 20px; }
+        .caja { border: 2px solid #fbbf24; padding: 25px; display: inline-block; border-radius: 15px; background: #111; width: 90%; max-width: 400px; box-shadow: 0 0 15px rgba(251, 191, 36, 0.3); margin-top: 20px; }
+        h2 { color: #fbbf24; margin-bottom: 20px; letter-spacing: 1px; }
+        input { display: block; margin: 10px auto; padding: 12px; width: 90%; border-radius: 8px; border: 1px solid #333; background: #222; color: #fff; outline: none; }
+        input:focus { border-color: #fbbf24; }
+        button { background: #fbbf24; color: #000; border: none; padding: 12px; font-weight: bold; cursor: pointer; border-radius: 8px; width: 96%; margin-top: 10px; transition: 0.3s; text-transform: uppercase; }
+        button:hover { background: #d97706; transform: scale(1.02); }
+        button:disabled { background: #444; color: #888; cursor: not-allowed; }
+        .link-login { margin-top: 20px; display: block; color: #fbbf24; text-decoration: none; font-size: 0.9em; opacity: 0.8; }
+        .link-login:hover { opacity: 1; text-decoration: underline; }
+        #mensaje { margin-top: 15px; font-weight: bold; font-size: 0.9em; min-height: 1.2em; }
+    </style>
+</head>
+<body>
+
+    <div class="caja">
+        <h2>NUEVO GUERRERO</h2>
+        
+        <input type="text" id="nombres" placeholder="Nombres">
+        <input type="text" id="apellidos" placeholder="Apellidos">
+        <input type="text" id="usuario" placeholder="Nombre de Usuario (Único)" spellcheck="false">
+        <input type="email" id="correo" placeholder="Correo Electrónico">
+        <input type="password" id="clave" placeholder="Contraseña">
+        
+        <button id="btn-registro" onclick="registrar()">CREAR CUENTA</button>
+        
+        <a href="login.html" class="link-login">¿Ya tienes cuenta? Inicia sesión aquí</a>
+        <p id="mensaje"></p>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs",
+            authDomain: "lolgames-3c65f.firebaseapp.com",
+            projectId: "lolgames-3c65f",
+            storageBucket: "lolgames-3c65f.firebasestorage.app",
+            messagingSenderId: "637711972288",
+            appId: "1:637711972288:web:faf583ef1bddafb3563a25"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        async function registrar() {
+            const nom = document.getElementById('nombres').value.trim();
+            const ape = document.getElementById('apellidos').value.trim();
+            const user = document.getElementById('usuario').value.trim().toLowerCase();
+            const mail = document.getElementById('correo').value.trim();
+            const pass = document.getElementById('clave').value;
+            const msj = document.getElementById('mensaje');
+            const btn = document.getElementById('btn-registro');
+
+            if(!nom || !ape || !user || !mail || !pass) {
+                msj.style.color = "#ff4444";
+                msj.innerText = "Socio, completa todos los campos.";
+                return;
+            }
+
+            btn.disabled = true;
+            msj.style.color = "#fbbf24";
+            msj.innerText = "Verificando disponibilidad...";
+
+            try {
+                // 1. VERIFICAR SI EL USUARIO YA EXISTE
+                const docRef = db.collection("usuarios").doc(user);
+                const docSnap = await docRef.get();
+
+                if (docSnap.exists) {
+                    msj.style.color = "#ff4444";
+                    msj.innerText = "El nombre de usuario ya está tomado.";
+                    btn.disabled = false;
+                    return;
+                }
+
+                // 2. GUARDAR DATOS CON ESTRUCTURA COMPLETA
+                await docRef.set({
+                    nombres: nom,
+                    apellidos: ape,
+                    usuario: user,
+                    correo: mail,
+                    clave: pass,
+                    oro: 500,           // Oro inicial
+                    tickets: 0,         // Tickets para lotería
+                    giros_disponibles: 1, // Regalo de bienvenida
+                    fecha_registro: firebase.firestore.FieldValue.serverTimestamp()
+                });
+
+                msj.style.color = "#4ade80";
+                msj.innerText = "¡Cuenta creada! Prepárate para ganar...";
+                
+                setTimeout(() => { window.location.href = "login.html"; }, 2000);
+
+            } catch (error) {
+                msj.style.color = "#ff4444";
+                msj.innerText = "Error: " + error.message;
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

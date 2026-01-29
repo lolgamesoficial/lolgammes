@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake Gold Premium - LolGames</title>
+    <style>
+        body { background: #0a0a0a; color: #fbbf24; font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+        
+        /* Cronómetro de seguridad 15min */
+        #session-timer { position: fixed; top: 10px; left: 10px; font-size: 0.9rem; color: #666; }
+
+        #container-progreso { width: 380px; height: 12px; background: #222; border-radius: 6px; margin-bottom: 15px; border: 2px solid #333; overflow: hidden; }
+        #barra-llena { width: 0%; height: 100%; background: linear-gradient(90deg, #fbbf24, #f59e0b); transition: width 1s linear; }
+
+        canvas { background: #111; border: 4px solid #333; border-radius: 12px; box-shadow: 0 0 30px rgba(0,0,0,0.5); }
+
+        /* OVERLAY DE ANUNCIO AUTOMÁTICO */
+        #overlay-ad { 
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: #000; z-index: 10000; flex-direction: column; 
+        }
+
+        #ad-frame { width: 100%; flex-grow: 1; border: none; background: #000; }
+
+        .contador-flotante { 
+            position: fixed; top: 20px; right: 20px; background: #fbbf24; color: #000; 
+            width: 70px; height: 70px; border-radius: 50%; display: flex; align-items: center; 
+            justify-content: center; font-size: 1.8rem; font-weight: bold; border: 4px solid #fff;
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.6); z-index: 10001;
+        }
+
+        #marcador { font-size: 1.5rem; margin-bottom: 10px; font-weight: bold; }
+        
+        .footer-msg { background: #111; padding: 15px; color: #fbbf24; font-weight: bold; text-align: center; width: 100%; }
+    </style>
+</head>
+<body>
+
+    <div id="session-timer">Sesión: <span id="time-left">15:00</span></div>
+    <div id="marcador">TICKETS: <span id="puntos">0</span></div>
+
+    <div id="container-progreso">
+        <div id="barra-llena"></div>
+    </div>
+
+    <canvas id="snakeGame" width="380" height="380"></canvas>
+
+    <div id="overlay-ad">
+        <div class="contador-flotante" id="num-contador">15</div>
+        <iframe id="ad-frame" src=""></iframe>
+        <div class="footer-msg">⚙️ VALIDANDO RECOMPENSA... ESPERA EL CIERRE AUTOMÁTICO</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("snakeGame");
+        const ctx = canvas.getContext("2d");
+        const box = 20;
+        let snake, food, d, score, gameRunning, tiempoPublicidad;
+        let tiempoTotalSesion = 900; // 15 minutos en segundos
+
+        const URL_ADS = "https://www.effectivegatecpm.com/k5rfjzxdu4?key=8ee19d731c175d3cd6b8a79955046213";
+        const INTERVALO_AD = 40; 
+
+        function init() {
+            snake = [{x: 10 * box, y: 10 * box}];
+            food = { x: Math.floor(Math.random()*18+1)*box, y: Math.floor(Math.random()*18+1)*box };
+            score = parseInt(localStorage.getItem('snake_tickets')) || 0;
+            document.getElementById("puntos").innerText = score;
+            d = null;
+            gameRunning = true;
+        }
+
+        // Control continuo del tiempo (No se detiene al morir)
+        tiempoPublicidad = 0;
+        setInterval(() => {
+            if(tiempoTotalSesion > 0) {
+                // Barra de Publicidad
+                tiempoPublicidad++;
+                let p = (tiempoPublicidad / INTERVALO_AD) * 100;
+                document.getElementById("barra-llena").style.width = p + "%";
+                
+                if(tiempoPublicidad >= INTERVALO_AD) {
+                    tiempoPublicidad = 0;
+                    iniciarFlujoPublicidad();
+                }
+
+                // Cronómetro de Sesión
+                tiempoTotalSesion--;
+                actualizarCronometro();
+            } else {
+                gameRunning = false;
+                document.body.innerHTML = "<h1 style='color:white;text-align:center;'>⚠️ SESIÓN FINALIZADA<br><small>Por seguridad, vuelve en 1 hora.</small></h1>";
+            }
+        }, 1000);
+
+        function actualizarCronometro() {
+            let min = Math.floor(tiempoTotalSesion / 60);
+            let seg = tiempoTotalSesion % 60;
+            document.getElementById("time-left").innerText = `${min}:${seg < 10 ? '0'+seg : seg}`;
+        }
+
+        function iniciarFlujoPublicidad() {
+            const overlayAd = document.getElementById("overlay-ad");
+            const frame = document.getElementById("ad-frame");
+            const num = document.getElementById("num-contador");
+            
+            frame.src = URL_ADS;
+            overlayAd.style.display = "flex";
+
+            let timeLeft = 15;
+            num.innerText = timeLeft;
+
+            const countdown = setInterval(() => {
+                timeLeft--;
+                num.innerText = timeLeft;
+                
+                if (timeLeft <= 0) {
+                    clearInterval(countdown);
+                    frame.src = ""; 
+                    overlayAd.style.display = "none";
+                    
+                    // Sumar recompensa automáticamente
+                    score += 25;
+                    localStorage.setItem('snake_tickets', score);
+                    document.getElementById("puntos").innerText = score;
+                }
+            }, 1000);
+        }
+
+        // --- Lógica del Juego (Snake) ---
+        document.addEventListener("keydown", (e) => {
+            if(e.keyCode == 37 && d != "RIGHT") d = "LEFT";
+            else if(e.keyCode == 38 && d != "DOWN") d = "UP";
+            else if(e.keyCode == 39 && d != "LEFT") d = "RIGHT";
+            else if(e.keyCode == 40 && d != "UP") d = "DOWN";
+        });
+
+        function draw() {
+            if(!gameRunning) return;
+            ctx.fillStyle = "#111";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for(let i=0; i < snake.length; i++) {
+                ctx.fillStyle = (i == 0) ? "#fbbf24" : "#444";
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+            }
+
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(food.x, food.y, box, box);
+
+            let sX = snake[0].x;
+            let sY = snake[0].y;
+
+            if(d == "LEFT") sX -= box;
+            if(d == "UP") sY -= box;
+            if(d == "RIGHT") sX += box;
+            if(d == "DOWN") sY += box;
+
+            if(sX == food.x && sY == food.y) {
+                food = { x: Math.floor(Math.random()*18+1)*box, y: Math.floor(Math.random()*18+1)*box };
+            } else {
+                snake.pop();
+            }
+
+            let head = {x: sX, y: sY};
+            if(sX < 0 || sX >= canvas.width || sY < 0 || sY >= canvas.height || collision(head, snake)) {
+                init(); // Reinicia solo la culebra, el tiempo sigue
+            } else {
+                snake.unshift(head);
+            }
+        }
+
+        function collision(head, array) {
+            for(let i=0; i<array.length; i++) {
+                if(head.x == array[i].x && head.y == array[i].y) return true;
+            }
+            return false;
+        }
+
+        init();
+        setInterval(draw, 120);
+    </script>
+</body>
+</html>
