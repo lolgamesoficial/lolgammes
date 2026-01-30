@@ -70,7 +70,6 @@
             msj.innerText = "Verificando disponibilidad...";
 
             try {
-                // 1. VERIFICAR SI EL USUARIO YA EXISTE
                 const docRef = db.collection("usuarios").doc(user);
                 const docSnap = await docRef.get();
 
@@ -81,16 +80,15 @@
                     return;
                 }
 
-                // 2. GUARDAR DATOS CON ESTRUCTURA COMPLETA
                 await docRef.set({
                     nombres: nom,
                     apellidos: ape,
                     usuario: user,
                     correo: mail,
                     clave: pass,
-                    oro: 500,           // Oro inicial
-                    tickets: 0,         // Tickets para lotería
-                    giros_disponibles: 1, // Regalo de bienvenida
+                    oro: 0,               // Empieza en cero absoluto
+                    tickets: 250,         // Bono de bienvenida para la ruleta
+                    giros_disponibles: 1, 
                     fecha_registro: firebase.firestore.FieldValue.serverTimestamp()
                 });
 

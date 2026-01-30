@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RULETA RECOMPENSA - LolGames</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --gold: #fbbf24; --blue: #3b82f6; --green: #4ade80; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; text-align: center; padding: 10px; margin: 0; overflow: hidden; }
+        
+        .stats { display: flex; justify-content: center; gap: 10px; margin: 15px 0; }
+        .stat-box { background: #111; border: 2px solid #333; padding: 8px; border-radius: 10px; min-width: 110px; font-size: 0.9rem; }
+        .giros-vips { color: var(--green); border-color: var(--green); font-weight: bold; }
+        
+        .ruleta-wrapper { position: relative; width: 320px; margin: 0 auto; }
+        .marcador { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 30px solid #ff4444; z-index: 10; }
+        #canvas-ruleta { border: 8px solid #222; border-radius: 50%; transition: transform 4s cubic-bezier(0.15, 0, 0.15, 1); width: 100%; max-width: 320px; }
+        
+        .panel { margin-top: 15px; background: #0a0a0a; padding: 15px; border-radius: 20px; border: 1px solid #222; display: inline-block; width: 100%; max-width: 320px; box-sizing: border-box; }
+        .btn-principal { background: linear-gradient(var(--gold), #d97706); color: #000; border: none; padding: 14px; font-weight: bold; cursor: pointer; border-radius: 10px; font-size: 1rem; width: 100%; margin-bottom: 10px; text-transform: uppercase; }
+        .btn-principal:disabled { background: #333; color: #666; cursor: not-allowed; }
+        
+        .btn-anuncio { background: var(--blue); color: white; padding: 12px; border-radius: 10px; font-size: 0.85rem; width: 100%; border: none; cursor: pointer; font-weight: bold; }
+
+        /* MODAL DE PUBLICIDAD PANTALLA COMPLETA */
+        #bloqueo-anuncio {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0,0,0,0.98); z-index: 9999; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .contenedor-ads { 
+            width: 95%; height: 75vh; background: #000; border: 2px solid var(--blue); 
+            margin: 15px 0; display: flex; align-items: center; justify-content: center; overflow: hidden; 
+        }
+        #iframe-ads { width: 100%; height: 100%; border: none; }
+        .btn-confirmar-giro { background: var(--green); color: #000; padding: 18px 40px; border-radius: 12px; font-weight: bold; cursor: pointer; border: none; display: none; font-size: 1.1rem; }
+    </style>
+</head>
+<body>
+
+    <div id="bloqueo-anuncio">
+        <h3 style="color: var(--blue); margin-bottom: 5px;">📺 PUBLICIDAD PREMIUM</h3>
+        <p id="msg-espera" style="margin: 5px 0;">Desbloqueando giro en <span id="segundos-giro" style="color:var(--gold); font-weight:bold;">20</span>s...</p>
+        <div class="contenedor-ads">
+            <iframe id="iframe-ads" src="" frameborder="0" scrolling="no"></iframe>
+        </div>
+        <button id="btn-confirmar-ad" class="btn-confirmar-giro" onclick="reclamarGiro()">✅ RECLAMAR MI GIRO</button>
+        <p style="color: #555; font-size: 0.75rem; margin-top: 10px;">El oro se acredita al finalizar el tiempo</p>
+    </div>
+
+    <h2 style="margin: 10px 0; color: var(--gold);">🎡 RULETA DE LA SUERTE</h2>
+    
+    <div class="stats">
+        <div class="stat-box giros-vips">🔄 Giros: <span id="giros-val">0</span></div>
+        <div class="stat-box" style="color:var(--gold)">💰 Oro: <span id="oro-val">0.0000</span></div>
+    </div>
+
+    <div class="ruleta-wrapper">
+        <div class="marcador"></div>
+        <canvas id="canvas-ruleta" width="360" height="360"></canvas>
+    </div>
+
+    <div class="panel">
+        <button id="btn-girar" class="btn-principal" onclick="girarRuleta()" disabled>ESPERANDO...</button>
+        <button id="btn-cargar" class="btn-anuncio" onclick="mostrarAnuncioBlindado()">📺 CARGAR GIRO (GRATIS)</button>
+        <p id="status-diario" style="font-size: 0.7rem; color: #666; margin-top: 10px;"></p>
+        <a href="index.html" style="color:#444; text-decoration:none; font-size: 0.8rem; display:block; margin-top:10px;">← Volver al Inicio</a>
+    </div>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyD1vonrltS9mRvH49tWOXGTNmd5iQgXYzs", authDomain: "lolgames-3c65f.firebaseapp.com", projectId: "lolgames-3c65f", storageBucket: "lolgames-3c65f.firebasestorage.app", messagingSenderId: "637711972288", appId: "1:637711972288:web:faf583ef1bddafb3563a25" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const user = localStorage.getItem('usuario_logeado');
+        const URL_ADSTERRA = "https://www.effectivegatecpm.com/k5rfjzxdu4?key=8ee19d731c175d3cd6b8a79955046213";
+
+        const slots = [
+            { label: "0.0001$", icon: "💰", type: "oro", value: 0.0001, prob: 2, color: "#1b4332" },
+            { label: "15 Tix", icon: "🎟️", type: "tix", value: 15, prob: 20, color: "#1e3a8a" },
+            { label: "GIRO GRATIS", icon: "📺", type: "ad", value: 0, prob: 10, color: "#991b1b" }, 
+            { label: "30 Tix", icon: "🎟️", type: "tix", value: 30, prob: 15, color: "#1d4ed8" },
+            { label: "0.0005$", icon: "💰", type: "oro", value: 0.0005, prob: 1, color: "#2d6a4f" },
+            { label: "60 Tix", icon: "🎟️", type: "tix", value: 60, prob: 10, color: "#2563eb" },
+            { label: "15 Tix", icon: "🎟️", type: "tix", value: 15, prob: 12, color: "#1e3a8a" },
+            { label: "100 Tix", icon: "🎟️", type: "tix", value: 100, prob: 5, color: "#3b82f6" },
+            { label: "Sigue Int.", icon: "❌", type: "nada", value: 0, prob: 20, color: "#333" },
+            { label: "200 Tix", icon: "🎟️", type: "tix", value: 200, prob: 5, color: "#1e40af" }
+        ];
+
+        const canvas = document.getElementById('canvas-ruleta');
+        const ctx = canvas.getContext('2d');
+        const arc = (Math.PI * 2) / slots.length;
+
+        function dibujar() {
+            slots.forEach((s, i) => {
+                const angulo = i * arc;
+                ctx.beginPath(); ctx.fillStyle = s.color; ctx.moveTo(180, 180);
+                ctx.arc(180, 180, 180, angulo, angulo + arc); ctx.fill();
+                ctx.save(); ctx.translate(180, 180); ctx.rotate(angulo + arc / 2);
+                ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.font = "bold 13px Arial";
+                ctx.fillText(s.icon + " " + s.label, 170, 5); ctx.restore();
+            });
+        }
+
+        async function syncRuleta() {
+            if(!user) return;
+            const doc = await db.collection("usuarios").doc(user).get();
+            const d = doc.data();
+            document.getElementById('oro-val').innerText = Number(d.oro || 0).toFixed(4);
+            document.getElementById('giros-val').innerText = d.giros_disponibles || 0;
+            document.getElementById('btn-girar').disabled = (d.giros_disponibles || 0) <= 0;
+            document.getElementById('btn-girar').innerText = (d.giros_disponibles || 0) > 0 ? "¡GIRAR AHORA!" : "SIN GIROS";
+            
+            const vVistos = d.giros_por_video_hoy || 0;
+            const btnCargar = document.getElementById('btn-cargar');
+            if(vVistos >= 15) {
+                btnCargar.disabled = true; btnCargar.innerText = "LÍMITE DIARIO";
+            } else {
+                btnCargar.innerText = `📺 CARGAR GIRO (${15 - vVistos})`;
+            }
+        }
+
+        function mostrarAnuncioBlindado() {
+            document.getElementById('bloqueo-anuncio').style.display = 'flex';
+            document.getElementById('iframe-ads').src = URL_ADSTERRA;
+            document.getElementById('btn-confirmar-ad').style.display = 'none';
+            document.getElementById('msg-espera').style.display = 'block';
+
+            let count = 20; 
+            document.getElementById('segundos-giro').innerText = count;
+
+            let timer = setInterval(() => {
+                count--;
+                document.getElementById('segundos-giro').innerText = count;
+                if(count <= 0) {
+                    clearInterval(timer);
+                    document.getElementById('msg-espera').style.display = 'none';
+                    document.getElementById('btn-confirmar-ad').style.display = 'block';
+                }
+            }, 1000);
+        }
+
+        async function reclamarGiro() {
+            await db.collection("usuarios").doc(user).update({
+                giros_disponibles: firebase.firestore.FieldValue.increment(1),
+                giros_por_video_hoy: firebase.firestore.FieldValue.increment(1)
+            });
+            document.getElementById('bloqueo-anuncio').style.display = 'none';
+            document.getElementById('iframe-ads').src = "";
+            syncRuleta();
+        }
+
+        async function girarRuleta() {
+            const btn = document.getElementById('btn-girar');
+            btn.disabled = true;
+            const ref = db.collection("usuarios").doc(user);
+            await ref.update({ giros_disponibles: firebase.firestore.FieldValue.increment(-1) });
+
+            const r = Math.random() * 100;
+            let acc = 0, winIdx = 8;
+            for(let i=0; i<slots.length; i++){
+                acc += slots[i].prob;
+                if(r <= acc) { winIdx = i; break; }
+            }
+
+            const gradosPorSlot = 360 / slots.length;
+            const ajusteFinal = 270 - (winIdx * gradosPorSlot) - (gradosPorSlot / 2); 
+            canvas.style.transform = `rotate(${3600 + ajusteFinal}deg)`;
+
+            setTimeout(async () => {
+                const p = slots[winIdx];
+                if(p.type === "oro") await ref.update({ oro: firebase.firestore.FieldValue.increment(p.value) });
+                else if(p.type === "tix") await ref.update({ tickets: firebase.firestore.FieldValue.increment(p.value) });
+                else if(p.type === "ad") {
+                    mostrarAnuncioBlindado();
+                }
+                
+                alert(`Resultado: ${p.icon} ${p.label}`);
+                canvas.style.transition = "none";
+                canvas.style.transform = `rotate(${ajusteFinal}deg)`;
+                setTimeout(() => {
+                    canvas.style.transition = "transform 4s cubic-bezier(0.15, 0, 0.15, 1)";
+                    syncRuleta();
+                }, 50);
+            }, 4000);
+        }
+
+        dibujar();
+        syncRuleta();
+    </script>
+</body>
+</html>
